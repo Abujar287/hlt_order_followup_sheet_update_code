@@ -1,11 +1,24 @@
 import getpass
+import importlib.util
 import os
+import subprocess
+import sys
 import time
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
+
+
+def ensure_selenium() -> None:
+    if importlib.util.find_spec("selenium") is None:
+        print("Installing selenium (first time only)...")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "selenium"])
+
+
+ensure_selenium()
+
+from selenium import webdriver  # noqa: E402
+from selenium.webdriver.chrome.options import Options  # noqa: E402
+from selenium.webdriver.common.by import By  # noqa: E402
+from selenium.webdriver.support import expected_conditions as EC  # noqa: E402
+from selenium.webdriver.support.ui import WebDriverWait  # noqa: E402
 
 LOGIN_URL = "https://metabase.sheba.xyz/auth/login?redirect=%2F"
 REPORT_URL = (
@@ -17,7 +30,7 @@ DOWNLOAD_DIR = r"H:\My Drive\Python\Back Office\website"
 
 def main() -> None:
     username = input("Metabase Username / Email: ").strip()
-    password = getpass.getpass("Metabase Password: ")
+    password = getpass.getpass("Metabase Password (typing is hidden, press Enter): ")
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     before_files = {
@@ -107,4 +120,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        print(f"Error: {exc}")
+    input("\nPress Enter to close...")

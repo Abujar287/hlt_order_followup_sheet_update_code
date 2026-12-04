@@ -60,8 +60,21 @@ function buildStandalonePythonScript(
   }
 
   return `import getpass
+import importlib.util
 import os
+import subprocess
+import sys
 import time
+
+
+def ensure_selenium():
+    if importlib.util.find_spec("selenium") is None:
+        print("Installing selenium (first time only)...")
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "selenium"])
+
+
+ensure_selenium()
+
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
@@ -76,7 +89,7 @@ DOWNLOAD_DIR = ${JSON.stringify(downloadPath)}
 
 def main():
     username = input("Metabase Username / Email: ").strip()
-    password = getpass.getpass("Metabase Password: ")
+    password = getpass.getpass("Metabase Password (typing is hidden, press Enter): ")
 
     os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     before_files = {
@@ -166,7 +179,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        print(f"Error: {exc}")
+    input("\\nPress Enter to close...")
 `;
 }
 
@@ -198,7 +215,9 @@ export const ExecutionConsole: React.FC<ExecutionConsoleProps> = ({
           ? 'Failed'
           : 'Ready';
 
-  const isIpBlocked403 = Boolean(error && error.includes('403'));
+  const needsLocalRunner = Boolean(
+    error && (error.includes('403') || error.includes('Vercel') || error.includes('Backend server'))
+  );
 
   const handleDownloadWindowsScript = () => {
     const content = buildStandalonePythonScript(loginUrl, reportUrl, downloadPath);
@@ -277,7 +296,7 @@ export const ExecutionConsole: React.FC<ExecutionConsoleProps> = ({
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <div className="leading-relaxed">{error}</div>
             </div>
-            {isIpBlocked403 && (
+            {needsLocalRunner && (
               <div className="pt-2 border-t border-rose-800/50 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[11px] text-rose-100">
                   pip install selenium &amp;&amp; python run_metabase.py
