@@ -1,0 +1,6 @@
+{
+  "name": "Metabase SheetFlow",
+  "description": "Automated Metabase login, XLSX report extraction, and interactive spreadsheet explorer dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
