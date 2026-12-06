@@ -120,14 +120,16 @@ export const XlsxDataExplorer: React.FC<XlsxDataExplorerProps> = ({ report }) =>
           </div>
         </div>
 
-        <a
-          href={report.downloadUrl}
-          download={report.targetFilename}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Download .xlsx</span>
-        </a>
+        {report.downloadUrl && (
+          <a
+            href={report.downloadUrl}
+            download={report.targetFilename}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download .xlsx</span>
+          </a>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-4">

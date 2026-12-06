@@ -151,6 +151,7 @@ export interface RunSingleReportInput {
   downloadPath: string;
   username: string;
   password: string;
+  headless?: boolean;
 }
 
 export interface AutomationCallbacks {
@@ -188,17 +189,20 @@ export async function runSingleMetabaseDownload(
     )
   );
 
+  const useHeadless =
+    typeof input.headless === 'boolean' ? input.headless : process.platform !== 'win32';
+
   let browser: Browser | null = null;
 
   try {
     browser = await chromium.launch({
       ...(executablePath ? { executablePath } : {}),
-      headless: true,
+      headless: useHeadless,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
-        '--disable-gpu',
+        ...(useHeadless ? ['--disable-gpu'] : ['--start-maximized']),
         '--disable-blink-features=AutomationControlled',
       ],
     });
@@ -258,7 +262,9 @@ export async function runSingleMetabaseDownload(
     }
 
     const usernameInput = page
-      .locator("input[name='username'], [name='username'], input[type='email'], input[name='email']")
+      .locator(
+        "input[name='username'], [name='username'], input[type='email'], input[name='email'], input[placeholder*='email' i]"
+      )
       .first();
     await usernameInput.waitFor({ state: 'visible', timeout: 30000 });
     await usernameInput.fill(username);

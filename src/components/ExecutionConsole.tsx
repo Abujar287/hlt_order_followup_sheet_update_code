@@ -297,18 +297,30 @@ export const ExecutionConsole: React.FC<ExecutionConsoleProps> = ({
               <div className="leading-relaxed">{error}</div>
             </div>
             {needsLocalRunner && (
-              <div className="pt-2 border-t border-rose-800/50 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-rose-100">
-                  pip install selenium &amp;&amp; python run_metabase.py
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDownloadWindowsScript}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download run_metabase.py</span>
-                </button>
+              <div className="pt-2.5 border-t border-rose-800/50 space-y-2.5">
+                <div className="text-[11px] text-rose-100 leading-relaxed">
+                  <strong>Fastest fix (no Python needed):</strong> Download the Chrome Extension, unzip it, open{' '}
+                  <code className="text-sky-300">chrome://extensions</code> → enable <strong>Developer mode</strong> → click{' '}
+                  <strong>Load unpacked</strong>, then refresh and click <strong>Auto Sign In &amp; Run</strong>.
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href="/api/extension/download"
+                    download="metabase-sheetflow-extension.zip"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download Chrome Extension (.zip)</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleDownloadWindowsScript}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download run_metabase.py</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

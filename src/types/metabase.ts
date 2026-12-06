@@ -54,3 +54,41 @@ export interface HealthInfo {
   chromiumAvailable: boolean;
   platform: string;
 }
+
+export interface GoogleSheetsStatus {
+  connected: boolean;
+  clientEmail: string | null;
+  projectId: string | null;
+  source: 'env' | 'file' | 'none';
+  error?: string;
+}
+
+export interface DriveSpreadsheetItem {
+  id: string;
+  name: string;
+  modifiedTime: string | null;
+  webViewLink: string;
+}
+
+export interface GoogleSheetTabInfo {
+  sheetId: number;
+  title: string;
+  rowCount: number;
+  columnCount: number;
+}
+
+export interface GoogleSpreadsheetDetails {
+  spreadsheetId: string;
+  title: string;
+  spreadsheetUrl: string;
+  tabs: GoogleSheetTabInfo[];
+}
+
+export interface GoogleSheetSyncResult {
+  spreadsheetId: string;
+  tabName: string;
+  mode: 'replace' | 'append';
+  writtenRows: number;
+  updatedRange: string;
+  spreadsheetUrl: string;
+}

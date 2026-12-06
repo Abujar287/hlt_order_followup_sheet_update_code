@@ -5,12 +5,23 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response } from 'express';
+import multer from 'multer';
 import { createServer as createViteServer } from 'vite';
 import type {
+  CellPrimitive,
   LogEntry,
   ParsedReportResult,
   RunSessionState,
 } from './src/types/metabase.ts';
+import { buildChromeExtensionZip } from './server/chromeExtension.ts';
+import {
+  extractSpreadsheetId,
+  getServiceAccountStatus,
+  getSheetTabPreview,
+  getSpreadsheetDetails,
+  listDriveSpreadsheets,
+  syncRowsToGoogleSheet,
+} from './server/googleSheets.ts';
 import {
   createSessionWorkspaceDir,
   findChromiumExecutable,
@@ -21,6 +32,7 @@ import {
   resolveInsideDirectory,
   sanitizeXlsxFilename,
 } from './server/security.ts';
+import { parseXlsxBuffer } from './server/xlsxParser.ts';
 
 dotenv.config();
 
@@ -78,9 +90,22 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
+
 async function startServer(): Promise<void> {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '15mb' }));
+
+  app.use((req: Request, res: Response, next) => {
+    if (req.path.toLowerCase().includes('service_account') && req.path.toLowerCase().endsWith('.json')) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
@@ -93,6 +118,129 @@ async function startServer(): Promise<void> {
     });
   });
 
+  app.get('/api/extension/download', (_req: Request, res: Response) => {
+    const zipBuffer = buildChromeExtensionZip();
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="metabase-sheetflow-extension.zip"'
+    );
+    res.send(zipBuffer);
+  });
+
+  app.post('/api/xlsx/parse', upload.single('file'), async (req: Request, res: Response) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ error: 'Please select an .xlsx file to upload.' });
+        return;
+      }
+      const safeName = sanitizeXlsxFilename(file.originalname || 'report.xlsx');
+      if (!file.originalname.toLowerCase().endsWith('.xlsx')) {
+        res.status(400).json({ error: 'Only .xlsx files are supported.' });
+        return;
+      }
+
+      const sheets = await parseXlsxBuffer(file.buffer);
+      const report: ParsedReportResult = {
+        jobId: `upload-${crypto.randomUUID().slice(0, 8)}`,
+        label: safeName,
+        targetFilename: safeName,
+        savedPath: `Uploaded (${safeName})`,
+        fileSizeBytes: file.size,
+        downloadedAt: new Date().toISOString(),
+        sheets,
+        downloadUrl: '',
+      };
+      res.json(report);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to parse .xlsx file.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.get('/api/sheets/status', async (_req: Request, res: Response) => {
+    const status = await getServiceAccountStatus();
+    res.json(status);
+  });
+
+  app.get('/api/sheets/list', async (_req: Request, res: Response) => {
+    try {
+      const files = await listDriveSpreadsheets();
+      res.json({ files });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to list Google Spreadsheets.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/api/sheets/:spreadsheetId/info', async (req: Request, res: Response) => {
+    try {
+      const rawId = decodeURIComponent(String(req.params.spreadsheetId ?? ''));
+      const details = await getSpreadsheetDetails(rawId);
+      res.json(details);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load spreadsheet details.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.get('/api/sheets/:spreadsheetId/preview', async (req: Request, res: Response) => {
+    try {
+      const rawId = decodeURIComponent(String(req.params.spreadsheetId ?? ''));
+      const tab = String(req.query.tab ?? '');
+      if (!tab.trim()) {
+        res.status(400).json({ error: 'Worksheet tab name is required.' });
+        return;
+      }
+      const preview = await getSheetTabPreview(rawId, tab);
+      res.json(preview);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load worksheet preview.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/sheets/:spreadsheetId/sync', async (req: Request, res: Response) => {
+    try {
+      const rawId = decodeURIComponent(String(req.params.spreadsheetId ?? ''));
+      const spreadsheetId = extractSpreadsheetId(rawId);
+      const body = req.body as {
+        tabName?: unknown;
+        columns?: unknown;
+        rows?: unknown;
+        mode?: unknown;
+      };
+
+      const tabName = typeof body.tabName === 'string' ? body.tabName.trim() : '';
+      if (!tabName) {
+        res.status(400).json({ error: 'Target worksheet tab is required.' });
+        return;
+      }
+      if (!Array.isArray(body.columns) || !body.columns.every((c) => typeof c === 'string')) {
+        res.status(400).json({ error: 'Invalid columns payload.' });
+        return;
+      }
+      if (!Array.isArray(body.rows)) {
+        res.status(400).json({ error: 'Invalid rows payload.' });
+        return;
+      }
+
+      const mode = body.mode === 'append' ? 'append' : 'replace';
+      const result = await syncRowsToGoogleSheet({
+        spreadsheetId,
+        tabName,
+        columns: body.columns,
+        rows: body.rows as Record<string, CellPrimitive>[],
+        mode,
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to update Google Sheet.';
+      res.status(400).json({ error: message });
+    }
+  });
+
   app.post('/api/runs', async (req: Request, res: Response) => {
     const body = req.body as {
       loginUrl?: string;
@@ -101,6 +249,7 @@ async function startServer(): Promise<void> {
       username?: string;
       password?: string;
       useEnvCredentials?: boolean;
+      headless?: boolean;
     };
 
     const loginUrl = typeof body.loginUrl === 'string' ? body.loginUrl.trim() : '';
@@ -173,6 +322,7 @@ async function startServer(): Promise<void> {
             downloadPath,
             username,
             password,
+            ...(typeof body.headless === 'boolean' ? { headless: body.headless } : {}),
           },
           {
             onLog: (entry) => appendLog(session, entry),
